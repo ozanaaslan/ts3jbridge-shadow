@@ -69,6 +69,7 @@ final class Permissions {
             "group.edit", "Edit groups and permissions",
             "server.edit", "Edit the server",
             "server.slots", "Change the number of slots",
+            "server.tunnel", "Open and close the tunnel, see its link",
             "server.address", "See the IP addresses of people",
             "server.log", "See the log",
             "web.login", "Use the web panel",

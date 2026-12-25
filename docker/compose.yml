@@ -2,10 +2,10 @@
 name: shadow
 services:
   shadow:
-    build:
+    image: ghcr.io/ozanaaslan/ts3jbridge-shadow:${SHADOW_VERSION:-latest}
+    build:                    # only with "docker compose build", or if there is no finished image
       context: ..
       dockerfile: docker/Dockerfile
-    image: shadow-server
     restart: unless-stopped
     ports:
       - "${SHADOW_PORT:-9797}:9797/tcp"
@@ -23,6 +23,7 @@ services:
       SHADOW_ADDRESSES: ${SHADOW_ADDRESSES:-}
       SHADOW_CODEC: ${SHADOW_CODEC:-opus}
       SHADOW_UDP: ${SHADOW_UDP:-true}
+      SHADOW_TUNNEL: ${SHADOW_TUNNEL:-true}
       SHADOW_FILES_LARGEST: ${SHADOW_FILES_LARGEST:-25}
       SHADOW_FILES_HOURS: ${SHADOW_FILES_HOURS:-24}
       SHADOW_FILES_SPACE: ${SHADOW_FILES_SPACE:-1024}

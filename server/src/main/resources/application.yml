@@ -8,6 +8,7 @@ shadow:
   template: ""            # only for the first start: a file with groups, channels, people and bans, see the README
   slots: 64               # 0: no limit; what is set in the client goes before this
   connections: 10         # at the same time from one address on the internet, 0: no limit
+  tunnel: true            # admins may open one in the client: people then connect with a link, without an open port at the router
   password: ""            # empty: everybody may join; the same
   tls: self               # self: a certificate of its own; own: yours, from server.ssl.*; off: a proxy in front does it
   udp: true               # sound over UDP on the same port; without it everything goes over the connection

@@ -50,6 +50,7 @@ final class Remote implements Voice.Way, AutoCloseable {
     private static final byte[] HERE = {1};
 
     private final Login login;
+    private volatile Address way; // where the connection really goes, see Tunnels
     private final Identity identity;
     private final String known;
     private final Events events;
@@ -83,7 +84,13 @@ final class Remote implements Voice.Way, AutoCloseable {
         try (HttpClient client = HttpClient.newBuilder().sslContext(Trust.context(known, fingerprint -> seen = fingerprint)).connectTimeout(Duration.ofSeconds(10)).build()) {
             WebSocket ws;
             try {
-                ws = client.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(10)).buildAsync(login.address().uri(), new Listener()).get(20, TimeUnit.SECONDS);
+                way = Tunnels.way(login.address());
+            } catch (IOException e) {
+                end(e.getMessage(), true);
+                return;
+            }
+            try {
+                ws = client.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(10)).buildAsync(way.uri(), new Listener()).get(20, TimeUnit.SECONDS);
             } catch (ExecutionException | java.util.concurrent.TimeoutException e) {
                 boolean other = !seen.isEmpty() && !known.isEmpty() && !seen.equals(known);
                 if (other && !closed) {
@@ -289,9 +296,9 @@ final class Remote implements Voice.Way, AutoCloseable {
             session = (int) Json.big(m, "session");
             up = Identity.bytes(Json.text(m, "up"));
             down = Identity.bytes(Json.text(m, "down"));
-            String host = login.address().host().replaceAll("[\\[\\]]", "");
+            String host = way.host().replaceAll("[\\[\\]]", "");
             DatagramSocket s = new DatagramSocket();
-            s.connect(new InetSocketAddress(host, login.address().port())); // the port the user knows: a router may translate it
+            s.connect(new InetSocketAddress(host, way.port())); // the port the user knows: a router may translate it
             s.setReceiveBufferSize(1 << 18);
             socket = s;
         } catch (IOException | RuntimeException e) {

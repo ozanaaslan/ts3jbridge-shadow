@@ -66,6 +66,9 @@ public class ShadowServer {
             factory.addContextValves(new ValveBase(true) { // after the one that knows about proxies
                 @Override
                 public void invoke(Request request, Response response) throws IOException, jakarta.servlet.ServletException {
+                    if (Tunnel.through(request.getPeerAddr(), request.getRemotePort())) {
+                        request.setRemoteAddr(Tunnel.FROM); // whatever its headers say
+                    }
                     CALLER.set(request.getRemoteAddr());
                     try {
                         getNext().invoke(request, response);
@@ -87,8 +90,8 @@ public class ShadowServer {
     }
 
     @Bean
-    ApplicationListener<org.springframework.boot.web.server.context.WebServerInitializedEvent> sound(Hub hub, ServerSettings settings) {
-        return e -> hub.started(e.getWebServer().getPort(), settings.udp());
+    ApplicationListener<org.springframework.boot.web.server.context.WebServerInitializedEvent> sound(Hub hub, ServerSettings settings, @org.springframework.beans.factory.annotation.Value("${server.address:}") String own) {
+        return e -> hub.started(e.getWebServer().getPort(), settings.udp(), own);
     }
 
     @Bean

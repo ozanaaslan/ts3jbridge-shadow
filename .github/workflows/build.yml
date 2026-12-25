@@ -1,6 +1,10 @@
 name: build
 
-on: workflow_dispatch
+# By hand: builds and tests. With a tag such as v0.1.0 also: a draft of a release with the files, and the Docker image.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -12,29 +16,102 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: ts3jbridge-shadow
-      - uses: actions/checkout@v4 # this one and the next work once those repositories are public
+      # As long as these two are private, this needs a secret REPOS_TOKEN: a fine-grained token that may read them
+      - uses: actions/checkout@v4
         with:
           repository: ozanaaslan/ts3jbridge
           path: ts3jbridge
+          token: ${{ secrets.REPOS_TOKEN || github.token }}
       - uses: actions/checkout@v4
         with:
           repository: ozanaaslan/ts3jbridge-modules
           path: ts3jbridge-modules
+          token: ${{ secrets.REPOS_TOKEN || github.token }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '25'
+      - name: Take the version from the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          bash ts3jbridge/tools/set-version.sh "${GITHUB_REF_NAME#v}"
+          find ts3jbridge-modules ts3jbridge-shadow -name pom.xml -exec sed -i "s/0\.1\.0-SNAPSHOT/${GITHUB_REF_NAME#v}/" {} +
       - name: Build and test
         run: |
           mvn -B -ntp -f ts3jbridge/pom.xml install -pl ts3jbridge-sdk -am -DskipTests
           mvn -B -ntp -f ts3jbridge-modules/pom.xml install -pl ts3jbridge-direct,ts3jbridge-files -am -DskipTests
           mvn -B -ntp -f ts3jbridge-shadow/pom.xml package
           docker build -t shadow-server -f ts3jbridge-shadow/docker/Dockerfile ts3jbridge-shadow
+      - name: Collect the files
+        run: |
+          mkdir files
+          cp ts3jbridge-shadow/plugin/target/shadow.jar ts3jbridge-modules/ts3jbridge-direct/target/direct.jar files
+          cp ts3jbridge-shadow/docker/compose.yml files
+          cp ts3jbridge-shadow/docker/.env.example files/env.example
+          mv ts3jbridge-shadow/server/target/server shadow-server
+          cp ts3jbridge-shadow/{LICENSE,LICENSE-EXCEPTION.md,THIRD-PARTY.md} shadow-server
+          zip -qr files/shadow-server.zip shadow-server
       - uses: actions/upload-artifact@v4
         with:
-          name: shadow-module
-          path: ts3jbridge-shadow/plugin/target/shadow.jar
-      - uses: actions/upload-artifact@v4
+          name: files
+          path: files
+
+  image:
+    name: Docker image
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          name: shadow-server
-          path: ts3jbridge-shadow/server/target/server/
+          name: files
+          path: files
+      - run: unzip -q files/shadow-server.zip && mkdir -p server/target && mv shadow-server server/target/server
+      - uses: docker/setup-qemu-action@v3 # for computers with ARM, such as a Raspberry Pi
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v6
+        env:
+          DOCKER_BUILD_SUMMARY: false
+        with:
+          context: .
+          file: docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ github.ref_name }}
+            ghcr.io/${{ github.repository }}:latest
+
+  release:
+    name: draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: files
+          path: files
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cat > notes.md <<'EOF'
+          **To call or connect:** `shadow.jar` and `direct.jar`, for the Module Manager of ts3jbridge.
+
+          **To run a server with Docker:** put `compose.yml` into a folder, `env.example` beside it as `.env`, then `docker compose up -d`.
+          Without Docker: `shadow-server.zip` and Java 21.
+          EOF
+          (cd files && sha256sum * > ../SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" --draft --notes-file notes.md --title "Shadow ${GITHUB_REF_NAME#v}" files/* SHA256SUMS.txt

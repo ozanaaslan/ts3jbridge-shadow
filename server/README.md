@@ -18,7 +18,7 @@ java -jar server/target/server/shadow-server.jar
 
 How to get what it needs for building is in the [README](../README.md#build). Take the whole folder `server/target/server` to your computer or server. One single file: `mvn package -Psingle-jar`.
 
-With Docker, after `mvn package`, in the folder [docker](../docker):
+With Docker, in the folder [docker](../docker). As long as there is no release, run `mvn package` before:
 
 ```
 cp .env.example .env          # and change it: name, slots, password, limits ...
@@ -30,6 +30,20 @@ At the first start it prints a **privilege key**. Enter it in the connect dialog
 you are the admin.
 
 Open port **9797 for TCP and UDP**. Without UDP it works too, but the sound stutters more easily.
+
+## Without an open port: the tunnel
+
+An admin right-clicks the server in the client and chooses **Start Tunnel**. **Tunnel > Copy Link** then gives a link such as
+`shadow://abc...xyz.iroh`, which others open like any other address. This also works for a server on your own computer.
+
+- The link stays the same, also after a restart, and an open tunnel opens again by itself. **New Link** makes the old one useless,
+  **Stop Tunnel** closes it. Both disconnect everybody who came through it.
+- **Whoever has the link can connect.** Set a password if it may get around: `shadow://abc...xyz.iroh?password=...` works too.
+- It needs the permission `server.tunnel`, which only the group Server Admin has at first. `SHADOW_TUNNEL=false` forbids it for everybody.
+- It uses [iroh](https://www.iroh.computer): its public servers help both sides to find each other, and pass on what cannot go
+  directly. They cannot read it, because it is encrypted from the client to your server, but they see the IP addresses of both sides.
+- For the server everybody in the tunnel comes from the address `tunnel`, so the limits for each address do not work there.
+- The key of the link is in `tunnel.properties` in the folder for the data. Not possible with `SHADOW_TLS=off`.
 
 ## Settings
 
@@ -45,6 +59,7 @@ As environment variables, as arguments (`--shadow.slots=20`), or in an `applicat
 | `SHADOW_SLOTS` | 64 | people at the same time, 0 for no limit |
 | `SHADOW_CONNECTIONS` | 10 | at the same time from one address on the internet, 0 for no limit. Your own network has none |
 | `SHADOW_UDP` | true | |
+| `SHADOW_TUNNEL` | true | whether admins may open a tunnel, see above |
 | `SHADOW_CODEC` | opus | how voices are sent: `opus` with 64 kbit/s, or `adpcm` with 200 kbit/s. Later in the client or the web panel, it changes at once for everybody |
 | `SHADOW_TLS` | self | `self`: makes a certificate, clients remember it. `own`: yours, from `server.ssl.*`. `off`: a proxy in front does it |
 | `SHADOW_ADDRESSES` | none | only if a proxy changes the `Host` header: the addresses people type |

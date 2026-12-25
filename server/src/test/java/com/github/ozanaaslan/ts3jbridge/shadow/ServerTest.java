@@ -76,6 +76,7 @@ class ServerTest {
         volatile boolean teamSpeakMuted;
         volatile boolean silent;
         volatile double heard;
+        volatile String copied = "";
         volatile boolean closed;
         final Room room;
         final List<String> tabs = new CopyOnWriteArrayList<>();
@@ -96,9 +97,13 @@ class ServerTest {
         private Consumer<String> top;
 
         User(String name, String password, String key, String teamSpeak, Map<String, String> remembered) throws Exception {
+            this(name, password, key, teamSpeak, remembered, "127.0.0.1:" + server.port);
+        }
+
+        User(String name, String password, String key, String teamSpeak, Map<String, String> remembered, String address) throws Exception {
             this.remembered = remembered;
             Identity id = Identity.in(folder.resolve(users.size() + ".key"));
-            room = thread.submit(() -> new Room(this, id, new Remote.Login(Address.of("127.0.0.1:" + server.port), name, password, key, teamSpeak))).get();
+            room = thread.submit(() -> new Room(this, id, new Remote.Login(Address.of(address), name, password, key, teamSpeak))).get();
             thread.scheduleWithFixedDelay(room::look, 100, 100, TimeUnit.MILLISECONDS);
             users.add(this);
         }
@@ -221,6 +226,11 @@ class ServerTest {
         @Override
         public void remember(Address address, String fingerprint) {
             remembered.put(address.toString(), fingerprint);
+        }
+
+        @Override
+        public void copy(String text) {
+            copied = text;
         }
 
         @Override
@@ -1693,6 +1703,65 @@ class ServerTest {
     }
 
     @Test
+    void aTunnel() throws Exception {
+        try (java.net.DatagramSocket free = new java.net.DatagramSocket()) {
+            System.setProperty("shadow.tunnel.local", "127.0.0.1:" + free.getLocalPort());
+        }
+        Tunnels.Opener usual = Tunnels.opener;
+        Tunnels.opener = id -> com.github.ozanaaslan.ts3jbridge.direct.Tunnel.local(Tunnels.PROTOCOL, System.getProperty("shadow.tunnel.ticket"));
+        try {
+            Path data = folder.resolve("data");
+            String key = start(data, 0);
+            User a = new User("Admin", "", key, "", new HashMap<>());
+            User b = new User("Bo", "", "", "", new HashMap<>());
+            until(() -> a.row("Bo") != null && b.row("Admin") != null);
+            assertFalse(b.offers("", "Start Tunnel"));
+            b.tell("t", "tunnel", "on", true);
+            until(() -> b.read("server.tunnel")); // only admins
+            a.choose("", "Start Tunnel");
+            until(() -> a.offers("", "Tunnel"));
+            assertTrue(b.room.state().tunnel().isEmpty(), "only admins see the link");
+            a.choose("", "Tunnel > Copy Link");
+            String link = a.copied;
+            assertTrue(link.matches("shadow://[a-z2-7]{52}\\.iroh"), link);
+
+            User c = new User("Far", "", "", "", new HashMap<>(), link);
+            until(() -> a.row("Far") != null && c.row("Admin") != null);
+            c.room.say(ShadowSession.CHANNEL, "hello from far away");
+            until(() -> a.read("Far: hello from far away"));
+            Path picture = folder.resolve("some.bin");
+            byte[] much = new byte[3_000_000];
+            new java.util.Random(1).nextBytes(much);
+            Files.write(picture, much);
+            c.drop.accept(ShadowSession.CHANNEL, List.of(picture));
+            until(() -> a.files.size() == 1);
+            Path got = folder.resolve("got.bin");
+            a.room.fetch(a.files.get(0), got, p -> { }).get(20, TimeUnit.SECONDS);
+            org.junit.jupiter.api.Assertions.assertArrayEquals(much, Files.readAllBytes(got));
+            until(() -> "UDP".equals(c.rows.get(0).info("Sound")));
+            a.choose("Far", "Client Connection Info");
+            until(() -> a.window != null && a.fields().contains("tunnel"));
+
+            int port = server.port; // the link outlives a restart, and people come back
+            server.close();
+            start(data, port);
+            until(() -> a.row("Far") != null && c.row("Admin") != null);
+            until(() -> a.offers("", "Tunnel"));
+            assertEquals(link, "shadow://" + a.room.state().tunnel());
+
+            System.setProperty("shadow.tunnel.local", "127.0.0.1:0");
+            a.choose("", "Tunnel > New Link");
+            until(() -> !a.room.state().tunnel().isEmpty() && !link.endsWith(a.room.state().tunnel()));
+            until(() -> a.row("Far") == null);
+            a.choose("", "Tunnel > Stop Tunnel");
+            until(() -> a.offers("", "Start Tunnel"));
+        } finally {
+            Tunnels.opener = usual;
+            System.clearProperty("shadow.tunnel.local");
+        }
+    }
+
+    @Test
     void linksToServersAndCalls() throws Exception {
         String key = start(folder.resolve("data"), 0);
         User a = new User("Admin", "", key, "", new HashMap<>());
@@ -1718,7 +1787,10 @@ class ServerTest {
         assertEquals("10.0.0.7:5000", Address.of(" 10.0.0.7:5000").toString());
         assertEquals("example.com", Address.of("example.com:443").toString());
         assertEquals("wss://[::1]:9797/shadow", Address.of("::1").uri().toString());
-        for (String bad : List.of("", "a b", "me@host", "host:99999", "host:x")) {
+        String id = "a".repeat(51) + "q.iroh";
+        assertEquals(id, Address.of("shadow://" + id.toUpperCase(java.util.Locale.ROOT) + ":9797/").toString());
+        assertEquals(32, Address.of(id).tunnel().length);
+        for (String bad : List.of("abc.iroh", "", "a b", "me@host", "host:99999", "host:x")) {
             assertThrows(IllegalArgumentException.class, () -> Address.of(bad), bad);
         }
     }

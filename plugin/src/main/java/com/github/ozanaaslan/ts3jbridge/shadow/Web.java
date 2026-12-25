@@ -23,7 +23,7 @@ final class Web implements AutoCloseable {
     private final HttpClient client;
 
     Web(Address address, String known) throws IOException {
-        base = "https://" + address;
+        base = "https://" + Tunnels.way(address);
         try {
             client = HttpClient.newBuilder().sslContext(Trust.context(known, seen -> { })).connectTimeout(Duration.ofSeconds(10)).build();
         } catch (GeneralSecurityException e) {

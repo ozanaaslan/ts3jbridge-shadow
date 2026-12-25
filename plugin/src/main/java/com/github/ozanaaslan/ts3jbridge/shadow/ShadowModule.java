@@ -481,6 +481,17 @@ public final class ShadowModule extends Module {
         }
 
         @Override
+        public void copy(String text) {
+            EventQueue.invokeLater(() -> {
+                try {
+                    java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(text), null);
+                } catch (IllegalStateException e) {
+                    logger().warn("Another program holds the clipboard"); // the link also stands in the chat
+                }
+            });
+        }
+
+        @Override
         public Voice voice(Voice.Way way) {
             return new Voice(way, needed.get() / 1000.0, new JavaDevices(() -> device(true), () -> device(false)), logger());
         }

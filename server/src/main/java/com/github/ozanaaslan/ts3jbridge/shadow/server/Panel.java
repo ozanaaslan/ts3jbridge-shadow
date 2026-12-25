@@ -91,6 +91,9 @@ class Panel {
 
     /** The address, or for IPv6 the network at home: a computer has several addresses in it. */
     static String network(String ip) {
+        if (ip.equals(Tunnel.FROM)) {
+            return Tunnel.FROM;
+        }
         try {
             InetAddress a = InetAddress.getByName(ip.replaceAll("%.*", "")); // only numbers come here, so nobody is asked
             if (a.isLoopbackAddress()) {
@@ -103,8 +106,11 @@ class Panel {
         }
     }
 
-    /** This computer or one beside it, such as a proxy or Docker, behind which are many people. */
+    /** This computer or one beside it, such as a proxy or Docker, or the tunnel, behind which are many people. */
     static boolean near(String ip) {
+        if (ip.equals(Tunnel.FROM)) {
+            return true;
+        }
         try {
             InetAddress a = InetAddress.getByName(ip.replaceAll("%.*", ""));
             return a.isLoopbackAddress() || a.isSiteLocalAddress() || a.isLinkLocalAddress() || a instanceof Inet6Address && (a.getAddress()[0] & 0xfe) == 0xfc;

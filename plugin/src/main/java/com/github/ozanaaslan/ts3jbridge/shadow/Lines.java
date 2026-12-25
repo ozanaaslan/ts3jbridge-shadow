@@ -148,7 +148,7 @@ final class Lines implements AutoCloseable {
     private void run(String word) {
         try (HttpClient client = HttpClient.newBuilder().sslContext(Trust.context(known, seen -> { })).connectTimeout(Duration.ofSeconds(10)).build()) {
             try {
-                WebSocket ws = client.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(10)).buildAsync(URI.create(address.uri() + "/line"), new Listener()).get(15, TimeUnit.SECONDS);
+                WebSocket ws = client.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(10)).buildAsync(URI.create(Tunnels.way(address).uri() + "/line"), new Listener()).get(15, TimeUnit.SECONDS);
                 ws.sendText(word, true).get(10, TimeUnit.SECONDS);
                 while (true) {
                     Object next = out.poll(10, TimeUnit.SECONDS);
@@ -164,7 +164,7 @@ final class Lines implements AutoCloseable {
                     }
                 }
                 ws.abort();
-            } catch (ExecutionException | TimeoutException e) {
+            } catch (ExecutionException | TimeoutException | java.io.IOException e) {
                 // it is gone
             }
             client.shutdownNow();

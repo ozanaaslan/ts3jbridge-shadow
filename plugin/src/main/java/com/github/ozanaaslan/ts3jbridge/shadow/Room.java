@@ -89,6 +89,8 @@ final class Room implements ShadowSession {
 
         void block(String member, boolean value);
 
+        void copy(String text);
+
         /** Lets the user choose files. */
         void choose(boolean pictures, Consumer<List<Path>> files);
 
@@ -171,7 +173,7 @@ final class Room implements ShadowSession {
 
     record Ban(String member, String name, String reason) {}
 
-    record State(String name, int slots, boolean password, int you, long largest, int video, Set<Object> may, List<Space> channels, List<Group> groups, Map<Integer, Guest> people, List<Ban> bans, String banner, String bannerLink, boolean opus, long started, String version) {
+    record State(String name, int slots, boolean password, int you, long largest, int video, Set<Object> may, List<Space> channels, List<Group> groups, Map<Integer, Guest> people, List<Ban> bans, String banner, String bannerLink, boolean opus, long started, String version, String tunnel) {
         /** Anywhere on the server. */
         boolean may(String node) {
             return may.contains(node);
@@ -207,7 +209,7 @@ final class Room implements ShadowSession {
             }
             List<Ban> bans = Json.maps(m, "bans").stream().map(b -> new Ban(Json.text(b, "member"), CallView.name(Json.text(b, "name")), Json.text(b, "reason"))).toList();
             return new State(CallView.line(Json.text(m, "name"), 60), Json.number(m, "slots"), Json.yes(m, "password"), Json.number(m, "you"), Json.big(m, "largest"), Json.number(m, "video"), Set.copyOf(Json.list(m, "may")),
-                    channels, groups, people, bans, Json.text(m, "banner"), Json.text(m, "bannerLink"), !Json.text(m, "codec").equals("adpcm"), Json.big(m, "started"), CallView.line(Json.text(m, "version"), 40));
+                    channels, groups, people, bans, Json.text(m, "banner"), Json.text(m, "bannerLink"), !Json.text(m, "codec").equals("adpcm"), Json.big(m, "started"), CallView.line(Json.text(m, "version"), 40), Json.text(m, "tunnel").matches("[a-z2-7]{52}\\.iroh") ? Json.text(m, "tunnel") : "");
         }
     }
 
@@ -310,7 +312,8 @@ final class Room implements ShadowSession {
         this.world = world;
         this.identity = identity;
         this.login = login;
-        page = world.page("Shadow: " + login.address().host());
+        Tunnels.hold(login.address());
+        page = world.page("Shadow: " + login.address().brief());
         page.openChat(CHANNEL, Icon.CHANNEL, "Channel", true).onSend((chat, text) -> world.run(() -> {
                     if (writers.stream().noneMatch(w -> w.test(chat, text))) {
                         write(chat, text);
@@ -1087,6 +1090,7 @@ final class Room implements ShadowSession {
             leave();
             gone = true;
             closeWeb();
+            Tunnels.release(login.address());
             page.remove();
             world.closed(this);
         }
@@ -2021,7 +2025,7 @@ final class Room implements ShadowSession {
             Map.entry("Open Text Chat", "new_chat"), Map.entry("Message to Everybody", "new_chat"), Map.entry("Offline Message", "message_outgoing"), Map.entry("Send File", "filetransfer"),
             Map.entry("Enter Password", "channel_private"), Map.entry("Create Channel", "channel_create"), Map.entry("Create Sub-Channel", "channel_create_sub"), Map.entry("Create Spacer", "channel_create"),
             Map.entry("Edit Channel", "channel_edit"), Map.entry("Delete Channel", "channel_delete"), Map.entry("Clear Log", "delete"), Map.entry("Edit Virtual Server", "virtualserver_edit"),
-            Map.entry("Change Slots", "virtualserver_edit"), Map.entry("Groups and Permissions", "permissions_server_groups"), Map.entry("Permissions", "permissions_clients"),
+            Map.entry("Change Slots", "virtualserver_edit"), Map.entry("Start Tunnel", "connect"), Map.entry("Tunnel", "connect"), Map.entry("Stop Tunnel", "disconnect"), Map.entry("Copy Link", "copy"), Map.entry("Groups and Permissions", "permissions_server_groups"), Map.entry("Permissions", "permissions_clients"),
             Map.entry("Set Server Group", "permissions_server_groups"), Map.entry("Set Channel Group", "permissions_channel_groups"), Map.entry("Lift a Ban", "ban_list"),
             Map.entry("Poke Client", "poke"), Map.entry("Client Connection Info", "info"), Map.entry("Change Volume", "volume"), Map.entry("Mute Client", "input_muted_local"),
             Map.entry("Block Client", "add_foe"), Map.entry("Make a Complaint", "send_complaint"), Map.entry("Warn Client", "warning"), Map.entry("Kick Client from Channel", "kick_from_channel"),
@@ -2506,6 +2510,16 @@ final class Room implements ShadowSession {
                 banner.add(item("Delete Banner", () -> tell("t", "banner", "delete", true)));
             }
             all.add(sub("Banner", banner));
+        }
+        if (s.may("server.tunnel")) {
+            String link = "shadow://" + s.tunnel;
+            all.add(s.tunnel.isEmpty() ? item("Start Tunnel", () -> ask("Start a tunnel?\nPeople can then connect from anywhere with a link, without an open port at your router. The link stays the same until you make a new one.\n\n"
+                            + (s.password ? "They need the password of the server too." : "This server has no password: everybody who gets the link can enter."), "Start", List.of(), a -> tell("t", "tunnel", "on", true)))
+                    : sub("Tunnel", List.of(item("Copy Link", () -> {
+                        world.copy(link);
+                        page.event(Tone.GOOD, "Copied: " + link);
+                    }), item("New Link", () -> ask("Make a new link?\nThe old one stops working, and everybody who came through the tunnel is disconnected.", "New Link", List.of(), a -> tell("t", "tunnel", "on", true, "new", true))),
+                    item("Stop Tunnel", () -> ask("Stop the tunnel?\nEverybody who came through it is disconnected.", "Stop", List.of(), a -> tell("t", "tunnel", "on", false))))));
         }
         if (s.may("group.edit") || s.may("group.give")) {
             all.add(item("Groups and Permissions", () -> ranks("")));

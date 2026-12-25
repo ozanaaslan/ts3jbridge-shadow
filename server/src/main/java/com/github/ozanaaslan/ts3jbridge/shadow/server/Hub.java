@@ -175,6 +175,7 @@ final class Hub {
     private long hour = System.nanoTime();
     private final java.util.concurrent.Semaphore slow = new java.util.concurrent.Semaphore(Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
     private volatile Udp udp;
+    private volatile Tunnel tunnel; // null if there can be none
     private final Lines lines = new Lines(this);
     private int port;
 
@@ -643,7 +644,8 @@ final class Hub {
 
     private final long began = System.currentTimeMillis();
 
-    void started(int at, boolean withUdp) {
+    /** @param own the address it listens on, or empty for all */
+    void started(int at, boolean withUdp, String own) {
         port = at;
         if (withUdp) {
             try {
@@ -653,6 +655,48 @@ final class Hub {
             }
         }
         LOG.info("\"{}\" listens on port {}{}", state.server.name, at, udp == null ? "" : ", TCP and UDP");
+        if (settings.tunnel() && !settings.tls().equals("off")) { // clients want TLS, also through the tunnel
+            java.net.InetSocketAddress here = own.isBlank() || own.equals("0.0.0.0") || own.equals("::") ? new java.net.InetSocketAddress("127.0.0.1", at) : new java.net.InetSocketAddress(own, at);
+            tunnel = new Tunnel(settings.data(), here);
+            if (tunnel.wanted()) {
+                tunnel(null, true, false);
+            }
+        }
+    }
+
+    /** Takes some seconds, so not here. @param by null for the server itself */
+    private void tunnel(Guest by, boolean on, boolean fresh) {
+        Tunnel t = tunnel;
+        Thread.ofPlatform().daemon().name("shadow-tunnel-switch").start(() -> {
+            String problem = null;
+            for (long wait = 1; ; wait = Math.min(60, wait * 2)) {
+                try {
+                    if (!on) {
+                        t.stop();
+                    } else if (by != null || t.wanted()) {
+                        t.start(fresh);
+                    }
+                    break;
+                } catch (IOException | RuntimeException e) {
+                    LOG.warn("The tunnel did not work: {}", e.getMessage());
+                    problem = "The tunnel did not work. The log of the server says why.";
+                    if (by != null) {
+                        break;
+                    }
+                }
+                try {
+                    TimeUnit.SECONDS.sleep(wait); // the network may come later than the server
+                } catch (InterruptedException e) {
+                    return;
+                }
+            }
+            synchronized (this) {
+                changed = true;
+                if (by != null) {
+                    tell(by, "event", "tone", problem == null ? "good" : "bad", "text", problem != null ? problem : on ? "The tunnel is open: shadow://" + t.address() : "The tunnel is closed.");
+                }
+            }
+        });
     }
 
     /** Before the web server closes the connections itself. */
@@ -680,6 +724,9 @@ final class Hub {
         }
         journal.flush();
         save();
+        if (tunnel != null) {
+            tunnel.close();
+        }
         if (udp != null) {
             udp.close();
         }
@@ -888,6 +935,9 @@ final class Hub {
             people.add(p);
         }
         all.put("people", people);
+        if (tunnel != null && has(to, "server.tunnel")) {
+            all.put("tunnel", tunnel.address());
+        }
         if (has(to, "member.ban")) {
             long now = System.currentTimeMillis();
             all.put("bans", state.bans.stream().filter(b -> b.until == 0 || b.until > now)
@@ -1210,7 +1260,8 @@ final class Hub {
         }
         // with the address in it, another server cannot use the signature here
         String address = m.path("address").asString("").toLowerCase(java.util.Locale.ROOT);
-        if (!address.equalsIgnoreCase(g.host) && settings.addresses().stream().noneMatch(address::equalsIgnoreCase)) {
+        if (!address.equalsIgnoreCase(g.host) && settings.addresses().stream().noneMatch(address::equalsIgnoreCase)
+                && !(tunnel != null && g.ip.equals(Tunnel.FROM) && address.equals(tunnel.address()))) {
             throw new No("This server does not know the address \"" + line(address, 100) + "\". Its operator can add it to shadow.addresses.");
         }
         if (!Secrets.signed(g.key, "shadow-login|" + address + "|" + g.challenge, Secrets.bytes(m.path("signature").asString("")))) {
@@ -1781,6 +1832,17 @@ final class Hub {
                 }
                 log("server", g, null, "Changed the server" + (m.has("password") ? " and its password" : ""));
                 unsaved = changed = true;
+            }
+            case "tunnel" -> {
+                need(g, "server.tunnel");
+                if (tunnel == null) {
+                    throw new No(settings.tunnel() ? "This server gets its TLS from a proxy, so it can have no tunnel." : "The operator of this server does not allow a tunnel.");
+                }
+                boolean on = m.path("on").asBoolean(false);
+                boolean fresh = m.path("new").asBoolean(false);
+                log("server", g, null, !on ? "Closed the tunnel" : fresh ? "Made a new link for the tunnel" : "Opened the tunnel");
+                tell(g, "event", "tone", "normal", "text", on ? "Opening the tunnel..." : "Closing the tunnel...");
+                tunnel(g, on, fresh);
             }
             case "slots" -> {
                 need(g, "server.slots");
