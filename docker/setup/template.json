@@ -1,0 +1,31 @@
+{
+  // An example for SHADOW_TEMPLATE. Change it as you like before the first start; the README explains the fields.
+  "name": "My Shadow server",
+  "welcome": "Welcome! Say hello in the lobby.",
+  "groups": [
+    {"name": "Admin", "rank": 100, "prefix": "[Admin]", "permissions": ["*"]},
+    {"name": "Moderator", "rank": 50, "prefix": "[Mod]", "inherits": "Member", "permissions": [
+      "voice.talkpower", "sounds.*", "channel.*", "member.*", "group.give", "server.log", "web.*"]},
+    {"name": "Member", "rank": 10, "permissions": ["channel.create.temporary", "video.share", "files.send"]},
+    {"name": "Guest", "everybody": true, "permissions": [
+      "voice.speak", "sounds.play", "whiteboard.use", "chat.*", "channel.join", "member.report"]},
+    {"name": "Do not disturb", "rank": 1, "permissions": ["quiet.*"]},
+    {"name": "Channel Admin", "rank": 20, "channel": true, "permissions": [
+      "channel.*", "voice.*", "chat.channel", "member.move", "member.kick.channel", "group.give"]},
+    {"name": "Voice", "rank": 10, "channel": true, "permissions": ["voice.*"]}
+  ],
+  "channels": [
+    {"name": "[cspacer1]Welcome"},
+    {"name": "Lobby", "main": true},
+    {"name": "News", "text": true, "topic": "Only the team writes here", "permissions": {
+      "Guest": ["-chat.channel"], "Moderator": ["chat.channel"]}},
+    {"name": "[*spacer2]="},
+    {"name": "Games", "channels": [{"name": "Team 1", "limit": 5}, {"name": "Team 2", "limit": 5}]},
+    {"name": "Stage", "moderated": true, "topic": "Only people with talk power are heard"},
+    {"name": "Team", "description": "Who is here and this text are only for the team", "permissions": {
+      "Guest": ["-channel.join", "-channel.look", "-channel.description"],
+      "Moderator": ["channel.join", "channel.look", "channel.description"]}}
+  ],
+  "people": [],
+  "bans": []
+}

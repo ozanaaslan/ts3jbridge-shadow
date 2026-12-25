@@ -1,0 +1,35 @@
+# All settings are in the file .env, see .env.example
+name: shadow
+services:
+  shadow:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: shadow-server
+    restart: unless-stopped
+    ports:
+      - "${SHADOW_PORT:-9797}:9797/tcp"
+      - "${SHADOW_PORT:-9797}:9797/udp"
+    volumes:
+      - shadow:/data          # everything that stays: back it up
+      - ./setup:/setup:ro     # for a template and its pictures
+    environment:
+      SHADOW_NAME: ${SHADOW_NAME:-Shadow server}
+      SHADOW_TEMPLATE: ${SHADOW_TEMPLATE:-}
+      SHADOW_SLOTS: ${SHADOW_SLOTS:-64}
+      SHADOW_CONNECTIONS: ${SHADOW_CONNECTIONS:-10}
+      SHADOW_PASSWORD: ${SHADOW_PASSWORD:-}
+      SHADOW_TLS: ${SHADOW_TLS:-self}
+      SHADOW_ADDRESSES: ${SHADOW_ADDRESSES:-}
+      SHADOW_CODEC: ${SHADOW_CODEC:-opus}
+      SHADOW_UDP: ${SHADOW_UDP:-true}
+      SHADOW_FILES_LARGEST: ${SHADOW_FILES_LARGEST:-25}
+      SHADOW_FILES_HOURS: ${SHADOW_FILES_HOURS:-24}
+      SHADOW_FILES_SPACE: ${SHADOW_FILES_SPACE:-1024}
+      SHADOW_VIDEO: ${SHADOW_VIDEO:-10000}
+      SHADOW_SOUNDS_MOST: ${SHADOW_SOUNDS_MOST:-50}
+      SHADOW_SOUNDS_SECONDS: ${SHADOW_SOUNDS_SECONDS:-30}
+      SHADOW_LOG: ${SHADOW_LOG:-90}
+      JAVA_TOOL_OPTIONS: -Xmx${SHADOW_MEMORY:-256m}
+volumes:
+  shadow:

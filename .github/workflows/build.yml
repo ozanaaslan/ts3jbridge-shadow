@@ -1,0 +1,40 @@
+name: build
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ts3jbridge-shadow
+      - uses: actions/checkout@v4 # this one and the next work once those repositories are public
+        with:
+          repository: ozanaaslan/ts3jbridge
+          path: ts3jbridge
+      - uses: actions/checkout@v4
+        with:
+          repository: ozanaaslan/ts3jbridge-modules
+          path: ts3jbridge-modules
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Build and test
+        run: |
+          mvn -B -ntp -f ts3jbridge/pom.xml install -pl ts3jbridge-sdk -am -DskipTests
+          mvn -B -ntp -f ts3jbridge-modules/pom.xml install -pl ts3jbridge-direct,ts3jbridge-files -am -DskipTests
+          mvn -B -ntp -f ts3jbridge-shadow/pom.xml package
+          docker build -t shadow-server -f ts3jbridge-shadow/docker/Dockerfile ts3jbridge-shadow
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shadow-module
+          path: ts3jbridge-shadow/plugin/target/shadow.jar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shadow-server
+          path: ts3jbridge-shadow/server/target/server/

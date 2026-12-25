@@ -1,0 +1,41 @@
+# Everything here can be set from outside too, for example SHADOW_PASSWORD=... or --server.port=443
+server:
+  port: 9797
+  shutdown: graceful
+shadow:
+  data: data              # the certificate and the database, if it is a file
+  name: Shadow server     # only for the first start, later change it in the client
+  template: ""            # only for the first start: a file with groups, channels, people and bans, see the README
+  slots: 64               # 0: no limit; what is set in the client goes before this
+  connections: 10         # at the same time from one address on the internet, 0: no limit
+  password: ""            # empty: everybody may join; the same
+  tls: self               # self: a certificate of its own; own: yours, from server.ssl.*; off: a proxy in front does it
+  udp: true               # sound over UDP on the same port; without it everything goes over the connection
+  codec: opus             # how people send their voice: opus (64 kbit/s) or adpcm (200 kbit/s, less work for old computers); the same
+  addresses: []           # only if a proxy changes the Host header: the names people type, such as voice.example.com
+  log: 90                 # days until entries of the log are deleted, 0: never
+  video: 10000            # the most kbit/s one person can send for a video, 0: no videos; each viewer needs as much from the server
+  files:                  # what people throw into the chat
+    largest: 25           # MB, 0: no files
+    hours: 24             # then they are deleted, as with a restart
+    space: 1024           # MB for all of them together
+  sounds:                 # the soundboard that everybody on the server shares
+    most: 50              # 0: none
+    seconds: 30           # of one sound, up to 40
+spring:
+  application:
+    name: shadow-server
+  datasource:             # for PostgreSQL: SPRING_DATASOURCE_URL=jdbc:postgresql://host/shadow, ..._USERNAME, ..._PASSWORD
+    url: "jdbc:h2:file:${shadow.data}/shadow;DB_CLOSE_ON_EXIT=FALSE"
+    username: shadow
+    password: ""
+    hikari:
+      maximum-pool-size: 3
+  jpa:
+    hibernate:
+      ddl-auto: update    # makes the tables, and adds what a newer version needs
+    open-in-view: false
+  main:
+    banner-mode: "off"
+  lifecycle:
+    timeout-per-shutdown-phase: 5s

@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.github.ozanaaslan</groupId>
+        <artifactId>ts3jbridge-shadow-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>ts3jbridge-shadow</artifactId>
+    <name>ts3jbridge Shadow</name>
+    <description>Module for private calls over direct connections, beside the server.</description>
+
+    <dependencies>
+        <!-- provided: the runtime supplies the API, never bundle it into a module jar -->
+        <dependency>
+            <groupId>com.github.ozanaaslan</groupId>
+            <artifactId>ts3jbridge-sdk</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <!-- connects the people; at run time it is the module of that name -->
+        <dependency>
+            <groupId>com.github.ozanaaslan</groupId>
+            <artifactId>ts3jbridge-direct</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <!-- only to save files from servers, if it is there -->
+        <dependency>
+            <groupId>com.github.ozanaaslan</groupId>
+            <artifactId>ts3jbridge-files</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <!-- Opus in plain Java (BSD), unpacked into the module jar; optional: it does not reach users of this artifact -->
+        <dependency>
+            <groupId>io.github.jaredmdobson</groupId>
+            <artifactId>concentus</artifactId>
+            <version>1.0.2</version>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <finalName>shadow</finalName>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+                <includes>
+                    <include>module.json</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>src/main/resources</directory>
+                <excludes>
+                    <exclude>module.json</exclude>
+                </excludes>
+            </resource>
+        </resources>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>opus</id>
+                        <phase>prepare-package</phase>
+                        <goals>
+                            <goal>unpack-dependencies</goal>
+                        </goals>
+                        <configuration>
+                            <includeArtifactIds>concentus</includeArtifactIds>
+                            <includes>io/github/jaredmdobson/concentus/**</includes>
+                            <outputDirectory>${project.build.outputDirectory}</outputDirectory>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

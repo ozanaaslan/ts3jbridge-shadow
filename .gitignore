@@ -1,0 +1,21 @@
+# Maven, CLion
+target/
+/build/
+/cmake-build-*/
+.idea/workspace.xml
+.idea/shelf/
+.idea/httpRequests/
+.idea/dataSources.local.xml
+*.iws
+
+.DS_Store
+Thumbs.db
+
+# Your own server: settings with passwords, data, certificates
+.env
+/data/
+/server/data/
+*.p12
+
+# Working notes
+/plugin/PLAN.md

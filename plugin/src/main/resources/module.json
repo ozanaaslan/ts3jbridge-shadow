@@ -1,0 +1,10 @@
+{
+  "id": "shadow",
+  "name": "Shadow",
+  "version": "${project.version}",
+  "main": "com.github.ozanaaslan.ts3jbridge.shadow.ShadowModule",
+  "description": "Private calls beside the server, in a tab of their own: right-click a person and choose Shadow call. Your voice goes directly from computer to computer and is encrypted. Also connects to Shadow servers: enter shadow:// and the address in the usual connect dialog. Your microphone in TeamSpeak is muted meanwhile.",
+  "depends": ["direct"],
+  "softDepends": ["files"],
+  "authors": ["ts3jbridge"]
+}

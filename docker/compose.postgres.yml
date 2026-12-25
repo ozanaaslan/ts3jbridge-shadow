@@ -1,0 +1,26 @@
+# With PostgreSQL instead of a file:
+#   SHADOW_DB_PASSWORD=... docker compose -f compose.yml -f compose.postgres.yml up -d
+services:
+  shadow:
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://database/shadow
+      SPRING_DATASOURCE_USERNAME: shadow
+      SPRING_DATASOURCE_PASSWORD: ${SHADOW_DB_PASSWORD:?choose a password}
+  database:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: shadow
+      POSTGRES_DB: shadow
+      POSTGRES_PASSWORD: ${SHADOW_DB_PASSWORD:?choose a password}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shadow"]
+      interval: 5s
+      retries: 20
+volumes:
+  database:
