@@ -45,7 +45,7 @@ jobs:
       - name: Collect the files
         run: |
           mkdir files
-          cp ts3jbridge-shadow/plugin/target/shadow.jar ts3jbridge-modules/ts3jbridge-direct/target/direct.jar files
+          cp ts3jbridge-shadow/plugin/target/shadow.jar files
           cp ts3jbridge-shadow/docker/compose.yml files
           cp ts3jbridge-shadow/docker/.env.example files/env.example
           mv ts3jbridge-shadow/server/target/server shadow-server
@@ -98,17 +98,38 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ozanaaslan/ts3jbridge
+          path: ts3jbridge
+          token: ${{ secrets.REPOS_TOKEN || github.token }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
       - uses: actions/download-artifact@v4
         with:
           name: files
           path: files
+      - name: Get the key
+        env:
+          MODULE_KEY: ${{ secrets.MODULE_KEY }}
+        run: |
+          test -n "$MODULE_KEY" || { echo "::error::The secrets MODULE_KEY and MODULE_KEY_PASSWORD are missing, see DEVELOPMENT.md of ts3jbridge-modules"; exit 1; }
+          printf %s "$MODULE_KEY" | base64 -di > "$RUNNER_TEMP/author.p12"
+      - name: Sign the module
+        env:
+          TS3JBRIDGE_KEY_PASSWORD: ${{ secrets.MODULE_KEY_PASSWORD }}
+        run: |
+          java ts3jbridge/tools/Release.java files/shadow.jar --key "$RUNNER_TEMP/author.p12"
+          rm "$RUNNER_TEMP/author.p12"
       - name: Create the draft
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           cat > notes.md <<'EOF'
-          **To call or connect:** `shadow.jar` and `direct.jar`, for the Module Manager of ts3jbridge.
+          **To call or connect:** `shadow.jar`, and `direct.jar` from [ts3jbridge-modules](https://github.com/ozanaaslan/ts3jbridge-modules/releases/latest), for the Module Manager of ts3jbridge.
 
           **To run a server with Docker:** put `compose.yml` into a folder, `env.example` beside it as `.env`, then `docker compose up -d`.
           Without Docker: `shadow-server.zip` and Java 21.
