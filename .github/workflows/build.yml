@@ -1,16 +1,49 @@
 name: build
 
-# By hand: builds and tests. With a tag such as v0.1.0 also: a release with the files, and the Docker image.
+# A push to main with changed code: builds, tests and publishes the next version, 0.1.2 after 0.1.1.
+# With a tag such as v0.2.0: publishes that version. By hand: only builds and tests.
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: build # one after the other, or two would take the same number
+
 jobs:
+  version:
+    name: which version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.next.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: next
+        run: |
+          last=$(git tag --list 'v*' --sort=-v:refname | head -1)
+          case $GITHUB_REF in
+            refs/tags/v*) tag=$GITHUB_REF_NAME ;;
+            refs/heads/main)
+              # texts and settings of the editor are no reason for a new version
+              changed=$(git diff --name-only "$last" HEAD -- . ':!*.md' ':!.run' ':!.idea' ':!.github' ':!tools' ':!.gitignore' ':!.gitattributes')
+              if [ "$GITHUB_EVENT_NAME" = push ] && [ -n "$changed" ] && [ -z "$(git tag --points-at HEAD)" ]; then
+                tag=$(echo "$last" | awk -F. '{print $1 "." $2 "." $3 + 1}')
+              fi ;;
+          esac
+          echo "tag=${tag:-}" >> "$GITHUB_OUTPUT"
+          echo "Release: ${tag:-none} (the last one: $last)" >> "$GITHUB_STEP_SUMMARY"
+
   build:
+    needs: version
+    if: needs.version.outputs.tag != '' || github.event_name == 'workflow_dispatch'
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -31,11 +64,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - name: Take the version from the tag
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Set the version
+        if: needs.version.outputs.tag != ''
         run: |
-          bash ts3jbridge/tools/set-version.sh "${GITHUB_REF_NAME#v}"
-          find ts3jbridge-modules ts3jbridge-shadow -name pom.xml -exec sed -i "s/0\.1\.0-SNAPSHOT/${GITHUB_REF_NAME#v}/" {} +
+          bash ts3jbridge/tools/set-version.sh "${TAG#v}"
+          find ts3jbridge-modules ts3jbridge-shadow -name pom.xml -exec sed -i "s/0\.1\.0-SNAPSHOT/${TAG#v}/" {} +
       - name: Build and test
         run: |
           mvn -B -ntp -f ts3jbridge/pom.xml install -pl ts3jbridge-sdk -am -DskipTests
@@ -58,8 +91,8 @@ jobs:
 
   image:
     name: Docker image
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    if: needs.version.outputs.tag != ''
+    needs: [version, build]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -87,16 +120,18 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/${{ github.repository }}:${{ github.ref_name }}
+            ghcr.io/${{ github.repository }}:${{ needs.version.outputs.tag }}
             ghcr.io/${{ github.repository }}:latest
 
   release:
     name: release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, image]
+    if: needs.version.outputs.tag != ''
+    needs: [version, build, image]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -135,4 +170,4 @@ jobs:
           Without Docker: `shadow-server.zip` and Java 21.
           EOF
           (cd files && sha256sum * > ../SHA256SUMS.txt)
-          gh release create "$GITHUB_REF_NAME" --notes-file notes.md --title "Shadow ${GITHUB_REF_NAME#v}" files/* SHA256SUMS.txt
+          gh release create "$TAG" --target "$GITHUB_SHA" --notes-file notes.md --title "Shadow ${TAG#v}" files/* SHA256SUMS.txt

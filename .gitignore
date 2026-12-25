@@ -19,3 +19,6 @@ Thumbs.db
 
 # Working notes
 /plugin/PLAN.md
+
+# Signed modules and zips of tools/release.ps1
+/release/

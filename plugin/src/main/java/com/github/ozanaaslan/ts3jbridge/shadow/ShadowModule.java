@@ -11,6 +11,7 @@ import com.github.ozanaaslan.ts3jbridge.api.module.Module;
 import com.github.ozanaaslan.ts3jbridge.api.module.ModuleInfo;
 import com.github.ozanaaslan.ts3jbridge.api.settings.Setting;
 import com.github.ozanaaslan.ts3jbridge.api.ui.ConnectRequest;
+import com.github.ozanaaslan.ts3jbridge.api.ui.FilePicker;
 import com.github.ozanaaslan.ts3jbridge.api.ui.Panel;
 import com.github.ozanaaslan.ts3jbridge.api.ui.ServerPage;
 import com.github.ozanaaslan.ts3jbridge.direct.DirectModule;
@@ -24,7 +25,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -36,8 +36,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
-import javax.swing.JFileChooser;
-import javax.swing.filechooser.FileNameExtensionFilter;
 
 /** Private calls beside the server over direct connections, and servers of its own with shadow://address. */
 public final class ShadowModule extends Module {
@@ -590,14 +588,9 @@ public final class ShadowModule extends Module {
 
         @Override
         public void choose(boolean picture, Consumer<List<Path>> files) {
-            JFileChooser chooser = new JFileChooser();
-            chooser.setMultiSelectionEnabled(!picture);
-            if (picture) {
-                chooser.setFileFilter(new FileNameExtensionFilter("Pictures", "png", "jpg", "jpeg", "gif", "bmp"));
-            }
-            chooser.setApproveButtonText(picture ? "Use" : "Send");
-            if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                files.accept(picture ? List.of(chooser.getSelectedFile().toPath()) : Arrays.stream(chooser.getSelectedFiles()).map(java.io.File::toPath).toList());
+            List<Path> chosen = picture ? FilePicker.open(null, "Choose a picture", false, "Pictures", "png", "jpg", "jpeg", "gif", "bmp") : FilePicker.open(null, "Send files", true);
+            if (!chosen.isEmpty()) {
+                files.accept(chosen);
             }
         }
 
